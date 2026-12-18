@@ -31,7 +31,8 @@ WITH vocab AS (
     FROM generate_series(0, 99999) AS g
 ), pick AS (
     SELECT s.*,
-           1 + floor(random() * 13)::int                AS play_id,
+           (ARRAY(SELECT DISTINCT play_id FROM shows ORDER BY play_id))
+            [1 + floor(random() * (SELECT count(DISTINCT play_id) FROM shows))::int] AS play_id,
            round((500 + random() * 2000)::numeric, 2)   AS price,
            v.openers[1 + floor(random() * array_length(v.openers, 1))::int] || ': '
         || v.middles[1 + floor(random() * array_length(v.middles, 1))::int] || ', '
