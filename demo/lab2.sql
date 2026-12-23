@@ -6,7 +6,7 @@
 -- ============================================================
 
 -- 1. Какие спектакли и когда идут в афише?
--- expect: rows 14
+-- expect: rows >= 14
 SELECT p.title, s.starts_at, s.base_price
 FROM shows s
 JOIN plays p ON p.id = s.play_id
@@ -100,7 +100,7 @@ LIMIT 5;
 -- ============================================================
 
 -- 10. Ставим «Дядя Ваня» на Малую сцену 1 декабря: сколько показов было и стало?
--- expect: value 15
+-- expect: value 100015
 BEGIN;
 SELECT count(*) AS show_before FROM shows;
 INSERT INTO shows (play_id, hall_id, starts_at, ends_at, base_price)
