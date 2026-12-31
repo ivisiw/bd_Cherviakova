@@ -1,3 +1,5 @@
+name: bd_cherviakova_showcase
+
 services:
   db:
     image: postgres:17
@@ -6,15 +8,14 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Нет файла .env, выполните: cp .env.example .env}"
       # Лаба 4: пароли ролей приложения, скрипт ролей читает их через \getenv
-      APP_READER_PASSWORD: ${APP_READER_PASSWORD:-}
-      APP_WRITER_PASSWORD: ${APP_WRITER_PASSWORD:-}
+      APP_READER_PASSWORD: "${APP_READER_PASSWORD:?Задайте APP_READER_PASSWORD в .env}"
+      APP_WRITER_PASSWORD: "${APP_WRITER_PASSWORD:?Задайте APP_WRITER_PASSWORD в .env}"
       TZ: Europe/Moscow
       PGTZ: Europe/Moscow
     ports:
-      - "${DB_PORT:-5432}:5432"
+      - "127.0.0.1:${DB_PORT:-55433}:5432"
     volumes:
       # Скрипты из db/ выполняются по порядку имён только при первом запуске, пока база пустая.
-      # После изменения скриптов пересоздайте базу: docker compose down -v && docker compose up -d
       - ./db:/docker-entrypoint-initdb.d:ro
       # Сценарии demo/ доступны внутри контейнера: в psql их можно запустить командой \i /demo/lab1.sql
       - ./demo:/demo:ro
@@ -24,6 +25,87 @@ services:
       interval: 2s
       timeout: 3s
       retries: 90
+    networks:
+      - default
+      - writer
+
+  api-reader:
+    image: postgrest/postgrest:v12.2.3
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-app}
+      PGUSER: app_reader
+      PGPASSWORD: "${APP_READER_PASSWORD:?Задайте APP_READER_PASSWORD в .env}"
+      PGRST_DB_ANON_ROLE: app_reader
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_MAX_ROWS: "100"
+      PGRST_OPENAPI_SERVER_PROXY_URI: http://127.0.0.1:33001
+      PGRST_SERVER_CORS_ALLOWED_ORIGINS: http://127.0.0.1:18081
+    ports:
+      - "127.0.0.1:33001:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api-writer:
+    image: postgrest/postgrest:v12.2.3
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-app}
+      PGUSER: app_writer
+      PGPASSWORD: "${APP_WRITER_PASSWORD:?Задайте APP_WRITER_PASSWORD в .env}"
+      PGRST_DB_ANON_ROLE: app_writer
+      PGRST_DB_SCHEMAS: public
+      PGRST_OPENAPI_MODE: disabled
+    networks:
+      - writer
+    depends_on:
+      db:
+        condition: service_healthy
+
+  cashier-auth:
+    image: python:3.12-alpine
+    command: ["python", "-B", "/app/server.py"]
+    environment:
+      CASHIER_PASSWORD_HASH: ${CASHIER_PASSWORD_HASH:-}
+    volumes:
+      - ./config/cashier/server.py:/app/server.py:ro
+    networks:
+      - auth
+
+  web:
+    image: nginx:1.28-alpine
+    ports:
+      - "127.0.0.1:18080:80"
+    volumes:
+      - ./config/nginx/api.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./showcase:/usr/share/nginx/html:ro
+    networks:
+      - default
+      - writer
+      - auth
+    depends_on:
+      - api-reader
+      - api-writer
+      - cashier-auth
+
+  swagger:
+    image: swaggerapi/swagger-ui:v5.31.0
+    environment:
+      SWAGGER_JSON_URL: http://127.0.0.1:33001/
+      VALIDATOR_URL: "none"
+    ports:
+      - "127.0.0.1:18081:8080"
+    depends_on:
+      - api-reader
+
+networks:
+  auth:
+    internal: true
+  writer:
+    internal: true
 
 volumes:
   pgdata:

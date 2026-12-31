@@ -13,7 +13,8 @@ SELECT s.id        AS show_id,
        s.status,
        h.capacity,
        count(t.id) FILTER (WHERE t.status IN ('sold', 'reserved'))               AS taken,
-       h.capacity - count(t.id) FILTER (WHERE t.status IN ('sold', 'reserved'))  AS free_seats
+       h.capacity - count(t.id) FILTER (WHERE t.status IN ('sold', 'reserved'))  AS free_seats,
+       to_tsvector('russian', p.title) AS title_lexemes
 FROM shows s
 JOIN plays p ON p.id = s.play_id
 JOIN halls h ON h.id = s.hall_id

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Театр — касса</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="app.js" defer></script>
+</head>
+<body>
+    <header class="topbar">
+        <div class="shell topbar-inner">
+            <div class="brand">
+                <span class="brand-mark" aria-hidden="true"></span>
+                <span>Театр <span class="brand-divider">/</span> <span class="brand-role">Касса</span></span>
+            </div>
+            <button type="button" class="preview-status" id="cashier-access">
+                <span aria-hidden="true"></span><span id="cashier-access-label">Доступ кассира</span>
+            </button>
+        </div>
+    </header>
+
+    <main class="shell">
+        <header class="hero">
+            <h1>Касса театра</h1>
+        </header>
+
+        <div class="workspace">
+            <section class="panel program" aria-labelledby="program-title">
+                <header class="panel-heading">
+                    <h2 id="program-title">Афиша</h2>
+                    <span class="panel-note" id="show-count" aria-live="polite"></span>
+                </header>
+
+                <fieldset class="filters" id="show-filters" disabled>
+                    <legend class="sr-only">Фильтры афиши</legend>
+                    <label>
+                        <span class="sr-only">Название спектакля</span>
+                        <input id="show-search" type="search" placeholder="Поиск по названию">
+                    </label>
+                    <div class="hall-picker">
+                        <label class="sr-only" for="hall-filter">Зал</label>
+                        <select id="hall-filter">
+                            <button><selectedcontent></selectedcontent></button>
+                            <option value="">Все залы</option>
+                        </select>
+                    </div>
+                </fieldset>
+
+                <p class="list-message" id="show-message" role="status">Загружаем афишу…</p>
+                <button class="retry-button" id="retry-shows" type="button" hidden>Повторить загрузку</button>
+                <div class="show-list" id="show-list" hidden>
+                    <table class="shows" aria-labelledby="program-title">
+                        <thead>
+                            <tr>
+                                <th scope="col">Спектакль</th>
+                                <th scope="col">Дата и время</th>
+                                <th scope="col">Места / цена</th>
+                            </tr>
+                        </thead>
+                        <tbody id="show-rows"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <div class="cashier">
+                <section class="panel sale" aria-labelledby="sale-title">
+                    <header class="sale-heading">
+                        <h2 id="sale-title">Карточка показа</h2>
+                        <p class="show-title" id="selected-title" tabindex="-1">Выберите показ</p>
+                        <p class="secondary" id="selected-details"></p>
+                        <p class="secondary show-card-price" id="show-card-price"></p>
+                    </header>
+                    <form id="sale-form" hidden>
+                        <fieldset id="sale-fields" disabled>
+                            <legend class="sr-only">Данные билета</legend>
+                            <div class="seat-fields">
+                                <label>Ряд<input name="p_row" type="number" required placeholder="1" aria-describedby="seat-limits"></label>
+                                <button type="button" id="find-seat">Найти свободное место</button>
+                            </div>
+                            <p class="secondary seat-limits" id="seat-limits" hidden></p>
+                            <input name="p_seat" type="hidden">
+                            <div id="seat-map" role="group" aria-label="Места в ряду"></div>
+                            <label>Имя покупателя
+                                <input name="p_buyer" type="text"
+                                       aria-describedby="buyer-hint" placeholder="Анна Смирнова">
+                            </label>
+                            <p id="buyer-hint" class="secondary">До 100 символов. Русские и английские буквы, между частями имени — один пробел, дефис или апостроф.</p>
+                            <button class="sell-button" type="submit">
+                                <span>Продать билет</span><strong id="selected-price"></strong>
+                            </button>
+                        </fieldset>
+                        <p class="sale-message" id="sale-message" role="status" hidden></p>
+                    </form>
+                </section>
+
+                <section class="panel occupancy" aria-labelledby="occupancy-title" aria-live="polite">
+                    <header class="panel-heading">
+                        <h2 id="occupancy-title">Занятость зала</h2>
+                        <span class="panel-note" id="hall-capacity"></span>
+                    </header>
+                    <p class="secondary report-message" id="report-message">Выберите показ в афише.</p>
+                    <div id="report-data" hidden>
+                        <meter class="occupancy-bar" id="occupancy-bar" min="0" aria-label="Занятые места"></meter>
+                        <dl class="occupancy-counts">
+                            <div><dt><span class="legend-dot taken"></span>Занято</dt><dd id="taken-seats"></dd></div>
+                            <div><dt><span class="legend-dot free"></span>Свободно</dt><dd id="free-seats"></dd></div>
+                        </dl>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+    <dialog class="access-dialog" id="cashier-dialog" aria-labelledby="cashier-dialog-title">
+        <form id="cashier-auth-form">
+            <h2 id="cashier-dialog-title">Доступ кассира</h2>
+            <label for="cashier-password">Пароль кассира</label>
+            <input id="cashier-password" type="password" required maxlength="128" autocomplete="current-password" autofocus>
+            <p class="auth-error" id="cashier-auth-error" role="status" hidden></p>
+            <div class="dialog-actions">
+                <button type="button" class="dialog-cancel" id="cashier-cancel">Отмена</button>
+                <button type="submit" class="dialog-submit" id="cashier-submit">Войти</button>
+            </div>
+        </form>
+    </dialog>
+    <template id="show-row-template">
+        <tr>
+            <th scope="row">
+                <button class="show-choice" type="button" aria-pressed="false"></button>
+                <span class="secondary show-hall"></span>
+            </th>
+            <td><time><span class="show-date"></span><span class="secondary show-time"></span></time></td>
+            <td><span class="availability"></span><span class="secondary show-price"></span></td>
+        </tr>
+    </template>
+</body>
+</html>
