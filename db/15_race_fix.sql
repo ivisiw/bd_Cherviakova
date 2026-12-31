@@ -11,17 +11,20 @@
 CREATE OR REPLACE FUNCTION buy_ticket(p_show integer, p_row integer, p_seat integer, p_buyer text)
 RETURNS integer
 LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = public, pg_temp
 AS $$
 DECLARE
+    c_seats_per_row CONSTANT integer := 10;
     v_status text;
     v_price  numeric(10,2);
+    v_capacity integer;
     v_id     integer;
 BEGIN
     -- очередь на показ: вторая транзакция ждёт здесь
-    SELECT status, base_price INTO v_status, v_price
-    FROM shows
-    WHERE id = p_show
-    FOR UPDATE;
+    SELECT s.status, s.base_price, h.capacity INTO v_status, v_price, v_capacity
+    FROM shows s JOIN halls h ON h.id = s.hall_id
+    WHERE s.id = p_show
+    FOR UPDATE OF s;
 
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Показ % не найден', p_show;
@@ -33,6 +36,20 @@ BEGIN
     -- считаем после блокировки: видны уже зафиксированные билеты
     IF free_seats(p_show) <= 0 THEN
         RAISE EXCEPTION 'На показ % нет мест', p_show;
+    END IF;
+
+    -- Учебные данные нумеруют места рядами по десять.
+    IF p_row IS NULL OR p_row < 1 OR p_seat IS NULL
+       OR p_seat NOT BETWEEN 1 AND c_seats_per_row
+       OR (p_row::bigint - 1) * c_seats_per_row + p_seat > v_capacity THEN
+        RAISE EXCEPTION 'Место (ряд %, номер %) вне зала на показ %',
+            p_row, p_seat, p_show;
+    END IF;
+
+    p_buyer := btrim(p_buyer);
+    IF p_buyer IS NULL OR char_length(p_buyer) NOT BETWEEN 1 AND 100
+       OR p_buyer COLLATE "C" !~ '^[A-Za-zА-Яа-яЁё]+([ ''’-][A-Za-zА-Яа-яЁё]+)*$' THEN
+        RAISE EXCEPTION 'Проверьте имя покупателя. До 100 символов, русские и английские буквы, одиночные пробелы, дефисы и апострофы между частями имени.';
     END IF;
 
     INSERT INTO tickets (show_id, seat_row, seat_number, price, buyer_name, status, sold_at)

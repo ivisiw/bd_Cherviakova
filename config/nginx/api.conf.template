@@ -1,0 +1,107 @@
+resolver 127.0.0.11 valid=10s ipv6=off;
+limit_req_zone $binary_remote_addr zone=cashier_login:1m rate=6r/m;
+
+map $http_origin $cashier_origin_allowed {
+    default 0;
+    "http://127.0.0.1:18080" 1;
+    "http://localhost:18080" 1;
+}
+
+upstream cashier_api {
+    zone cashier_api 64k;
+    server cashier-auth:8000 resolve;
+}
+
+upstream reader_api {
+    zone reader_api 64k;
+    server api-reader:3000 resolve;
+}
+
+upstream writer_api {
+    zone writer_api 64k;
+    server api-writer:3000 resolve;
+}
+
+server {
+    listen 80 default_server;
+    server_name _;
+    root /usr/share/nginx/html;
+
+    location ~ ^/api/(v_show_card|v_show_cast)$ {
+        if ($request_method !~ ^(GET|HEAD)$) {
+            return 405;
+        }
+        rewrite ^/api/(.*)$ /$1 break;
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
+        proxy_pass http://reader_api;
+    }
+
+    location = /api/cashier/access {
+        if ($request_method != GET) {
+            return 405;
+        }
+        proxy_pass http://cashier_api/session;
+    }
+
+    location = /api/cashier/login {
+        if ($request_method != POST) {
+            return 405;
+        }
+        if ($cashier_origin_allowed = 0) {
+            return 403;
+        }
+        limit_req zone=cashier_login burst=4 nodelay;
+        limit_req_status 429;
+        client_max_body_size 1k;
+        proxy_pass http://cashier_api/login;
+    }
+
+    location = /api/cashier/logout {
+        if ($request_method != POST) {
+            return 405;
+        }
+        if ($cashier_origin_allowed = 0) {
+            return 403;
+        }
+        proxy_pass http://cashier_api/logout;
+    }
+
+    location = /_cashier_session {
+        internal;
+        proxy_method GET;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_pass http://cashier_api/session;
+    }
+
+    location = /api/v_seat_rows {
+        if ($request_method != GET) { return 405; }
+        auth_request /_cashier_session;
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
+        proxy_hide_header Access-Control-Allow-Origin;
+        add_header Cache-Control "no-store" always;
+        proxy_pass http://writer_api/v_seat_rows;
+    }
+
+    location = /api/rpc/buy_ticket {
+        if ($request_method != POST) {
+            return 405;
+        }
+        if ($cashier_origin_allowed = 0) {
+            return 403;
+        }
+        auth_request /_cashier_session;
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
+        proxy_hide_header Access-Control-Allow-Origin;
+        proxy_pass http://writer_api/rpc/buy_ticket;
+    }
+
+    location / {
+        add_header Cache-Control "no-cache" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'" always;
+        try_files $uri $uri/ =404;
+    }
+}
